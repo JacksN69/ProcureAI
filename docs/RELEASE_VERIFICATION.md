@@ -1,5 +1,9 @@
 # Release verification
 
+Published on 17 November 2026 at [JacksN69/ProcureAI](https://github.com/JacksN69/ProcureAI). The initial commit 7d8a1c808e29d7587f23306c1658431a73e659e3 passed both hosted Windows and Ubuntu jobs. [Successful workflow run](https://github.com/JacksN69/ProcureAI/actions/runs/44164370211)
+
+The following records describe the verification and publication preparation before that initial push.
+
 ## Verification results
 
 ### Runtime verification

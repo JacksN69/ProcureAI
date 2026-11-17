@@ -63,4 +63,4 @@ $dataDir = (Resolve-Path data/processed).Path
 docker run --rm -p 127.0.0.1:8501:8501 --mount "type=bind,source=$dataDir,target=/data,readonly" procureai:local
 ```
 
-Portable checks use synthetic data. Published-baseline checks require the local source or validated snapshot and report skips when unavailable. The Linux image passed browser and health checks both with a read-only database mount and without data. Hosted GitHub Actions execution awaits the first published revision. [Release verification](docs/RELEASE_VERIFICATION.md) · [Deployment readiness](docs/DEPLOYMENT_READINESS.md)
+Portable checks use synthetic data. Published-baseline checks require the local source or validated snapshot and report skips when unavailable. The Linux image passed browser and health checks both with a read-only database mount and without data. Hosted GitHub Actions passed on Windows and Ubuntu for the initial published commit. [Release verification](docs/RELEASE_VERIFICATION.md) · [Deployment readiness](docs/DEPLOYMENT_READINESS.md)
