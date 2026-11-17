@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!src/
+!src/procureai/
+!src/procureai/**/*.py
+!src/procureai/*.py
+!src/procureai/dashboard/
+!src/procureai/dashboard/*.py
+!src/procureai/compliance_rules.toml
+!app/
+!app/streamlit_app.py
+!.streamlit/
+!.streamlit/config.toml
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
