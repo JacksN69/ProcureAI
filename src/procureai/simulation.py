@@ -20,7 +20,7 @@ def adjusted_log(log, scenario, config):
         deadlines = cases.create_timestamp + pd.Timedelta(hours=config.approval_hours)
         targets = cases.approve_timestamp.where(cases.approve_timestamp <= deadlines, deadlines)
         # The same source event cannot have conflicting times in different cases.
-        proposed = pd.DataFrame({"id":cases.approve_event_id,"time":targets})
+        proposed = pd.DataFrame({"id": cases.approve_event_id, "time": targets})
         targets = proposed.groupby("id").time.max()
     elif scenario == "accelerate_payments":
         pairs = transitions(log)
@@ -32,36 +32,44 @@ def adjusted_log(log, scenario, config):
         deadlines = anchors.groupby("next_event_id").timestamp.min() + pd.Timedelta(hours=config.payment_hours)
         # At equal times the established tie-breaker is lexical source event ID.
         strict = predecessors.event_id > predecessors.next_event_id
-        predecessors["floor"] = predecessors.timestamp + pd.to_timedelta(strict.astype(int),unit="us")
+        predecessors["floor"] = predecessors.timestamp + pd.to_timedelta(strict.astype(int), unit="us")
         floors = predecessors.groupby("next_event_id").floor.max().reindex(deadlines.index)
         targets = deadlines.where(deadlines >= floors, floors)
     elif scenario == "baseline":
         return modeled.sort_values(ORDER).reset_index(drop=True)
     else:
         raise ValueError(f"Unknown scenario: {scenario}")
+
     proposed_times = modeled.event_id.map(targets)
     modeled["timestamp"] = modeled.timestamp.dt.as_unit("ns")
     move = proposed_times.notna() & (proposed_times < modeled.timestamp)
-    modeled.loc[move,"timestamp"] = proposed_times[move]
+    modeled.loc[move, "timestamp"] = proposed_times[move]
     return modeled.sort_values(ORDER).reset_index(drop=True)
 
 
 def run(db_path, scenario, config, output):
-    from .simulation_reporting import write_comparison
-    from .process_comparison import measure
     from .compliance_rules import DELAY, registry
+    from .process_comparison import measure
+    from .simulation_reporting import write_comparison
+
     path = Path(db_path).resolve(strict=True)
-    with duckdb.connect(str(path),read_only=True) as db:
+    with duckdb.connect(str(path), read_only=True) as db:
         log, quality = project(db)
-        quality["invoice_link_counts"] = db.execute("""SELECT count(*),
-            count(DISTINCT ocel_target_id) FILTER (WHERE missing_target)
-            FROM unresolved_object_links WHERE ocel_qualifier IN (?,?)""", INVOICE_PATHS).fetchone()
+        quality["invoice_link_counts"] = db.execute(
+            """SELECT count(*),
+                count(DISTINCT ocel_target_id) FILTER (WHERE missing_target)
+            FROM unresolved_object_links
+            WHERE ocel_qualifier IN (?, ?)""",
+            INVOICE_PATHS,
+        ).fetchone()
     threshold = registry()[DELAY]["threshold_hours"]
-    baseline = measure(log,quality,threshold,config.payment_hours)
+    baseline = measure(log, quality, threshold, config.payment_hours)
     names = SCENARIOS if scenario == "all" else (scenario,)
     messages = []
     for name in names:
-        modeled = adjusted_log(log,name,config)
-        result = baseline if name == "baseline" else measure(modeled,quality,threshold,config.payment_hours)
-        messages.append(write_comparison(Path(output)/name,name,config,log,modeled,baseline,result,quality,threshold))
+        modeled = adjusted_log(log, name, config)
+        result = baseline if name == "baseline" else measure(modeled, quality, threshold, config.payment_hours)
+        messages.append(
+            write_comparison(Path(output) / name, name, config, log, modeled, baseline, result, quality, threshold)
+        )
     return "\n".join(messages)

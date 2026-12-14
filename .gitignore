@@ -1,9 +1,16 @@
+# Data, databases, and generated reports
 /data/raw/
 /data/processed/
 /reports/
 *.duckdb
 *.duckdb.wal
+
+# Packaging and build artifacts
 *.egg-info/
+build/
+dist/
+
+# Secrets and local environment files
 .env
 .env.*
 !.env.example
@@ -12,9 +19,13 @@
 credentials*.json
 secrets*.toml
 .streamlit/secrets.toml
+
+# Virtual environments
 .venv*/
 venv/
 env/
+
+# Python caches and test artifacts
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -23,8 +34,11 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Local working notes
-/AGENTS.md
-/docs/BUILD_LOG.md
-/docs/LEARNING_NOTES.md
-/docs/PLAN.md
+# Editor, OS, and temporary files
+.vscode/
+.idea/
+*.swp
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

@@ -1,15 +1,12 @@
-# PM4Py import reconciliation
+# PM4Py Import Reconciliation
 
-Windows x64, CPython 3.14.3, PM4Py 2.7.23.12, pandas 3.0.1. The importer ran inside the project venv. The tested entry point is `pm4py.read_ocel2_sqlite(str(copy))`. Each ingest copies the input into a temporary directory, calls the reader there, compares records and removes the disposable copy.
+Every `ingest` run copies the source SQLite file into a temporary directory, imports it with `pm4py.read_ocel2_sqlite`, reconciles multiset counts against the DuckDB mirror, and removes the temporary copy.
 
-From the project root:
+## Baseline Reconciliation Results
 
-```powershell
-.\.venv\Scripts\python -m procureai ingest --input data/raw/ocel2-p2p.sqlite --output data/processed/procureai.duckdb
-.\.venv\Scripts\python -m pytest -q
-```
+Measured with CPython 3.14.3, PM4Py 2.7.23.12, and pandas 3.0.1 on `data/raw/ocel2-p2p.sqlite`:
 
-| Compared records | SQLite | PM4Py | Missing from PM4Py | Extra |
+| Compared records | SQLite / DuckDB | PM4Py | Missing from PM4Py | Extra |
 |---|---:|---:|---:|---:|
 | Event ID and type | 14,671 | 14,671 | 0 | 0 |
 | Object ID and type | 9,543 | 9,054 | 489 | 0 |
@@ -19,8 +16,11 @@ From the project root:
 | Directed, qualified object-object edges | 20,402 | 16,757 | 3,645 | 0 |
 | Attribute changes | 33,475 | 33,475 | 0 | 0 |
 
-Comparisons use multisets, so a duplicate cannot compensate for a missing record. Change records compare object ID, timestamp normalized to ISO format, changed field and its value. Initial snapshots and all sparse columns remain in DuckDB. The history comparison above covers changed fields only.
+## Interpretation
 
-The omitted objects are the 489 materials without direct events. PM4Py retains zero of the 2,028 edges pointing to unregistered invoice IDs. Another 1,617 omitted edges have registered endpoints. Consequently, importing successfully is insufficient evidence for full graph coverage.
+- Comparisons use multisets (`collections.Counter`) so duplicate rows cannot hide missing records. Attribute-change checks compare `(object_id, ISO timestamp, changed_field, value)`; initial snapshots and sparse columns remain preserved in DuckDB.
+- The `489` omitted objects are the exact `489` registered `material` objects that have no direct event links.
+- PM4Py drops all `2,028` object-object links pointing to unregistered invoice IDs, plus `1,617` additional resolved links touching the omitted material objects.
+- Because `pm4py.read_ocel2_sqlite` succeeds without raising an error while omitting valid records, DuckDB remains the authoritative store for object counts, attribute history, and graph coverage.
 
-Use DuckDB for authoritative object counts, history and edge coverage. Discovery uses direct purchase-order links and reconciles PM4Py transition counts against adjacent event pairs. The import result and differences for each build are captured under `pm4py` in the JSON report. A reader failure is recorded separately from structural validation of the DuckDB snapshot.
+Process discovery passes only the validated direct `purchase_order` projection to `pm4py.discover_dfg` and independently verifies every transition frequency. Each ingestion stores its reconciliation result under `pm4py` in `reports/data_quality.json`; an importer exception is recorded separately from DuckDB structural validation.

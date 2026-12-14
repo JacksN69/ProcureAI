@@ -1,22 +1,40 @@
-# Compliance rule catalogue
+# Compliance Rule Catalogue
 
-Each PO evaluation uses registered purchase_order IDs and direct event_object_relations joined by the original event ID. Its evidence carries activity, UTC completion time, qualifier and source relationship rowid. The PO qualifier is purchase_order. The payment screen follows the same execution ID to a registered payment object through its payment qualifier. One execution can appear in several PO traces. Invoice completeness uses raw.object_object rowid as its evaluation key. The packaged TOML registry gives the German label, evaluator semantics, provenance, severity, eligibility, parameters, limitations and manual review action for each rule.
+Each purchase-order evaluation uses registered `purchase_order` objects and direct `event_object_relations` joined by original `event_id`. Witness records retain `activity`, UTC timestamp, `qualifier`, and `raw.event_object` `link_rowid`. Payment checks additionally join each `Execute Payment` event to its direct `payment` links. `INVOICE_RELATIONSHIP_COMPLETENESS` evaluates directed `raw.object_object` rows at the relationship grain.
 
-| Rule | Evidence and comparison | Interpretation |
+The packaged registry (`src/procureai/compliance_rules.toml`) defines each rule's English and German labels, category, provenance, severity, eligibility, logic, parameters, limitations, and recommended manual review action.
+
+| Rule ID | Evidence and comparison | Interpretation |
 |---|---|---|
-| PO_APPROVAL_DELAY | Exactly one creation and one approval in nondecreasing time order. Strictly greater than threshold_hours, default 72 calendar hours. | Analytical threshold. Equality passes. No contractual SLA supplied. |
-| PO_MILESTONE_INTEGRITY | Count direct creation/approval events. Missing, repeated or reversed milestones flag the recorded trace. A unique pair with missing time gives UNKNOWN. | Observed structural invariant. An absent event alone cannot establish an unauthorised purchase. |
-| GOODS_RECEIPT_BEFORE_APPROVAL | Compare all directly linked receipts with a unique approval. Strictly earlier receipt flags the PO. | Hypothetical policy. An actual exception needs applicable policy and authorisation records. |
-| PAYMENT_BEFORE_APPROVAL | Same comparison for execution events, with distinct event IDs in evidence. | Hypothetical policy. Report affected POs separately from unique executions. |
-| GOODS_RECEIPT_AFTER_PAYMENT | Compare all receipts with the earliest timestamped payment on the PO. Any strictly later receipt flags the order. | Descriptive sequence screen. The witness payment demonstrates temporal order, without allocating an invoice or delivery. |
-| APPROVAL_DURATION_OUTLIER | Same eligible cohort as approval duration. Linear sample quantile, default 0.95. Strictly larger durations flag. | Analytical tail. Retains all observations. Overlaps with the fixed threshold. |
-| REPEATED_PAYMENT_ACTIVITY | Count distinct execution IDs per PO. More than one triggers review if each has timestamp and a registered payment link. | Exploratory count. Several executions for the same payment object still leave duplicate settlement identity unknown. |
-| INVOICE_RELATIONSHIP_COMPLETENESS | Evaluate each goods-receipt-to-invoice or PO-to-invoice edge, using its original qualifier, direction, rowid and endpoint registry lookup. | Data quality. Unregistered endpoint flags the link; any inference about the missing document's processing remains unknown. |
+| `PO_APPROVAL_DELAY` | Exactly one creation and one approval in nondecreasing time order; flags elapsed calendar hours strictly greater than `threshold_hours` (default `72`). | Analytical threshold (equality passes); no contractual SLA is supplied. |
+| `PO_MILESTONE_INTEGRITY` | Counts direct creation and approval events; flags missing, repeated, or reversed milestones (`UNKNOWN` if a unique pair has a missing timestamp). | Observed structural invariant; an absent event alone does not establish an unauthorized purchase. |
+| `GOODS_RECEIPT_BEFORE_APPROVAL` | Compares all directly linked goods receipts with a unique approval; flags any receipt strictly earlier than approval. | Hypothetical policy; actual exceptions require company policy and authorization records. |
+| `PAYMENT_BEFORE_APPROVAL` | Compares all directly linked payment executions with a unique approval; flags any execution strictly earlier than approval. | Hypothetical policy; report affected POs separately from distinct execution IDs. |
+| `GOODS_RECEIPT_AFTER_PAYMENT` | Compares all receipts with the earliest timestamped payment on the PO; flags any receipt strictly later than that payment. | Descriptive sequence screen; establishes temporal order without allocating invoices or deliveries. |
+| `APPROVAL_DURATION_OUTLIER` | Uses the same eligible approval cohort; flags durations strictly above the cohort linear sample quantile (default `0.95`). | Analytical tail; retains all observations and overlaps with `PO_APPROVAL_DELAY`. |
+| `REPEATED_PAYMENT_ACTIVITY` | Counts distinct `Execute Payment` IDs per PO; flags orders with more than one execution when timestamps and direct payment links are present. | Exploratory screen; repeated executions (even on one payment object) do not confirm duplicate settlement. |
+| `INVOICE_RELATIONSHIP_COMPLETENESS` | Evaluates each goods-receipt-to-invoice or PO-to-invoice edge in `object_edge_status` by `source_rowid`, `qualifier`, and endpoint registration. | Data-quality screen; an unregistered endpoint flags the link while leaving missing invoice status unknown. |
 
-**Status and denominators.** PASS meets the configured comparison. FLAG matches its screening condition. UNKNOWN means the rule applies but lacks usable evidence. NOT_APPLICABLE means a prerequisite activity for the comparison is absent. For approval timing, missing, multiple or reversed pairs yield UNKNOWN. For the two hypothetical policy screens, an absent comparison activity gives NOT_APPLICABLE; an absent/repeated approval gives UNKNOWN. A tie cannot establish precedence and yields UNKNOWN unless another event proves an earlier completion. For the descriptive after-payment test, simultaneous completions do not satisfy strict “after”. A known witness suffices for a sequence flag even when other timestamps are unavailable. Schema or reconciliation failures stop the command with a nonzero exit code.
+## Statuses and Denominators
 
-Eligible = PASS + FLAG + UNKNOWN. Evaluable = PASS + FLAG. Flag rate = FLAG / evaluable. Evidence coverage = evaluable / eligible. Undefined rates are null. The registered PO population includes orders with no direct events. Completeness instead uses invoice-target relationship rows. Every status is retained in the evaluation export.
+- **`PASS`**: Meets the rule comparison.
+- **`FLAG`**: Matches the screening condition.
+- **`UNKNOWN`**: The rule applies, but evidence is missing or ambiguous (for example missing/repeated/reversed approval pairs, missing timestamps, or exact timestamp ties on pre-approval checks when no strictly earlier event exists).
+- **`NOT_APPLICABLE`**: A prerequisite comparison activity is absent on the order.
 
-**Review priority.** Select up to three flagged records per rule. Order severity high, medium, low; within each rule prefer the largest duration or observed count, then lexical object key and stable finding ID. For data quality, order tagged source row IDs lexically. The shortlist provides examples across rules rather than a population estimate. A duration flag and a tail flag can refer to exactly the same event pair. Priority encodes a review order, with no calibrated probability or financial impact.
+Formulas:
 
-**Identity and evidence.** IDs are SHA-256 over rule ID, unit and case/relationship key. Compare within a named source fingerprint; changing thresholds can change a status while preserving its evaluation ID. An event-object rowid addresses raw.event_object. Invoice relationship rowids address raw.object_object. The JSON event arrays preserve the event-ID/timestamp pairing and all associated payment-object links. For sequence flags they identify witnesses; distinct witness executions can be fewer than all executions on affected orders.
+- `eligible = PASS + FLAG + UNKNOWN`
+- `evaluable = PASS + FLAG`
+- `flag_rate_pct = 100 * FLAG / evaluable` (null when `evaluable == 0`)
+- `evidence_coverage_pct = 100 * evaluable / eligible` (null when `eligible == 0`)
+
+Order-grain rules evaluate every registered `purchase_order` (including orders with no direct events). `INVOICE_RELATIONSHIP_COMPLETENESS` evaluates invoice-target relationship rows. Structural or reconciliation errors halt execution with exit code `1`.
+
+## Review Shortlist Priority
+
+The shortlist selects up to three `FLAG` records per rule, ordered by severity (`high`, `medium`, `low`), then descending observed magnitude (duration or count), then lexical `object_id` and `finding_id`. Shortlist priority sets a deterministic manual review order and does not estimate fraud probability or financial impact.
+
+## Stable IDs and Evidence Traceability
+
+Each `finding_id` is the SHA-256 hex digest of `[rule_id, unit, object_id]`. Changing thresholds can change an evaluation's `status` while keeping its `finding_id` stable. `link_rowid` references `raw.event_object` and `source_rowid` references `raw.object_object`. Event JSON arrays preserve `(event_id, timestamp, qualifier, link_rowid, payment_links)` witnesses; distinct witness executions can be smaller than total executions on affected orders.

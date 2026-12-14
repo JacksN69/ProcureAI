@@ -1,14 +1,16 @@
-# What the simulated log can establish
+# AI Analyst and Dataset Limitations
 
-| Question | Available observation | Additional evidence for a conclusion |
+| Question | What the simulated log provides | Additional evidence required for a conclusion |
 |---|---|---|
-| Fraud or duplicate payment | Original execution IDs, their links to orders and payment objects, repeated-activity flags | Bank settlement identities, reversals, authorisations, allocations and an investigation |
-| Overdue payment | Timestamp of an execution | Due date, terms and verified settlement date |
-| Successful matching | Perform Two-Way Match completion activity | Outcome, tolerances and verified PO/receipt/invoice lines |
-| Contractual SLA breach | UTC creation-to-approval interval, cohort and configured comparison | Policy version, applicable calendar, exceptions and owner review |
-| Financial savings | Observed calendar gaps in a simulated process | Currency, unit costs, baseline, intervention and validated counterfactual |
-| Root cause | Relative completion order and elapsed time | Queue entry, work start, scheduling, resource availability and document history |
+| Fraud or duplicate payment | Original execution IDs, links to orders and payment objects, repeated-activity flags | Bank settlement identities, reversals, authorizations, invoice allocations, and manual investigation |
+| Overdue payment | Execution completion timestamp | Invoice due date, payment terms, and verified settlement date |
+| Successful matching | `Perform Two-Way Match` completion event | Match outcome, tolerance thresholds, and verified PO/receipt/invoice line items |
+| Contractual SLA breach | UTC creation-to-approval interval, cohort statistics, and configured comparison threshold | Active policy version, working calendar, approved exceptions, and owner review |
+| Financial savings | Observed calendar gaps in a simulated process | Currency, unit costs, validated baseline, intervention costs, and measured counterfactual |
+| Root cause | Relative completion order and elapsed calendar hours | Queue entry, work start, payment-run schedules, staffing capacity, and document history |
 
-PM4Py omits some indirectly linked objects and graph edges. The analyst uses the DuckDB snapshot for complete counts. Missing invoice targets prevent full traversal. A repeated execution or a statistical tail provides a review candidate. Human review determines whether a business policy applies.
+## Architectural Boundaries
 
-The CLI supports a bounded grammar, single-order investigations and a small set of German prompts. It does not run user SQL, repair data, send escalations or predict savings. Hypothetical interventions are available in the [simulation](PHASE5_USAGE.md).
+- **Authoritative data source**: Because PM4Py omits `489` indirectly linked material objects and `3,645` object links, the analyst reads directly from the validated DuckDB snapshot. Unregistered invoice targets (`1,014` distinct IDs across `2,028` links) still prevent complete cross-document traversal.
+- **Screening vs. adjudication**: A repeated execution or statistical tail identifies a review candidate. Human review against real business policy determines whether an actual violation occurred.
+- **Bounded interface**: The analyst supports a fixed grammar, single-order investigations, parameterized relationship lookups, and selected German prompts. It never executes user SQL, modifies data, triggers escalations, or predicts financial savings. For hypothetical timing interventions, see [Simulation](SIMULATION.md).

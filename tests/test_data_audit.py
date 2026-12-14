@@ -1,10 +1,9 @@
-"""Reconcile the published Phase 0 profile when the local dataset is available."""
+"""Reconcile the published data audit profile when the local dataset is available."""
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data/raw/ocel2-p2p.sqlite"

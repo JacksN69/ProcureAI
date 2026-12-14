@@ -1,21 +1,29 @@
-# System architecture
+# System Architecture
 
-## Source and validated snapshot
+ProcureAI separates immutable source ingestion, validated analytical queries, deterministic screening, counterfactual simulation, and read-only presentation so CLI reports and dashboard views always compute from the same verified DuckDB snapshot.
 
-The CLI passes a static SQLite path to ingestion. Storage discovers the type maps, mirrors the physical tables through Pandas and records a source manifest. Each table digest covers the SQLite rowid and every column in rowid order. Original timestamp strings and sparse attributes stay in the raw schema. Views combine typed rows by column name and expose parsed event times and edge resolution flags.
+## Source Ingestion and Validation
 
-Compatibility reads a disposable SQLite copy with PM4Py. Validation reconciles the DuckDB values against the source manifest, checks structural integrity and verifies business coverage. Ingestion publishes a completed snapshot by same-directory replacement. Reporting serializes the same validation result to JSON and Markdown. Usage and SQL entry points are documented in [the ingestion guide](PHASE1_USAGE.md).
-## Purchase-order analysis
+`ingestion.py` opens a static OCEL 2.0 SQLite file in immutable read-only mode. `storage.py` discovers the event and object type maps, mirrors every physical table into the DuckDB `raw` schema via pandas, and writes a `source_manifest` containing row counts and SHA-256 digests over ordered rows. Original timestamp strings and sparse object updates remain intact in `raw.*`, while analytical views expose UTC-parsed `event_time` values and endpoint-resolution flags.
 
-The three analytical commands share a read-only projection. process_projection verifies the source manifest and joins registered POs to original events through direct qualified links. process_discovery orders each trace, computes adjacent pairs and verifies their frequencies against PM4Py. process_kpis supplies eligible milestone pairs and case statistics; bottlenecks groups consecutive event gaps and retains tail evidence. process_visualization draws standalone SVGs, and process_reports exports CSV, JSON and Markdown. Each original event can be traced from its case association to its typed source row. See [Discovery and KPIs](PHASE2_USAGE.md).
-## Compliance screening
+`compatibility.py` imports a disposable copy of the SQLite file with PM4Py and reconciles multiset counts against DuckDB. `validation.py` verifies every table digest against `source_manifest`, checks structural integrity, and computes business coverage metrics. Ingestion publishes the finished DuckDB snapshot via same-directory atomic replacement, and `reporting.py` writes the validation summary to JSON and Markdown. See [Data Ingestion](DATA_INGESTION.md) and [PM4Py Compatibility](PM4PY_COMPATIBILITY.md).
 
-compliance_rules.py validates the packaged TOML registry. compliance_engine.py reads one validated PO projection, joins execution IDs to their direct payment-object links once, reuses case_metrics and evaluates the invoice-target links at their own grain. Each result carries its source evidence, category and interpretation limit. compliance_reporting.py derives denominators and manual review priorities, then writes eight local reports. The compliance command and anomalies alias share this pipeline. Rule execution requires no external services. [Rule catalogue](COMPLIANCE_RULES.md)
-## Analyst query path
+## Purchase-Order Process Analysis
 
-The ask command opens an independent read-only snapshot connection and routes supported questions to existing analytical functions. A typed evidence packet carries the counting basis, provenance and limits. External mode can select an explanatory emphasis within a fixed local vocabulary. See [AI architecture](AI_ARCHITECTURE.md) and [evaluation results](AI_EVALUATION.md).
-## Scenario comparison
+The `discover`, `kpis`, and `bottlenecks` commands share one read-only projection (`process_projection.py`), which validates the snapshot and joins registered `purchase_order` objects to directly linked events. `process_discovery.py` deterministically orders each trace by `(case_id, timestamp, event_id)`, computes adjacent pairs, and reconciles transition frequencies against PM4Py's `discover_dfg`. `process_kpis.py` calculates eligible creation-to-approval milestones and case spans, `bottlenecks.py` ranks transition intervals and retains tail witnesses, `process_visualization.py` renders standalone SVGs, and `process_reports.py` writes CSV, JSON, and Markdown exports. See [Process Analysis](PROCESS_ANALYSIS.md).
 
-The dashboard exposes these comparisons alongside the observed process, rule findings, analyst and data quality. Its read-only data adapter keys cached results by database and registry fingerprints. Page selections and questions live in the individual session. [Dashboard architecture](DASHBOARD_ARCHITECTURE.md)
+## Compliance Screening
 
-The simulate command validates ScenarioConfig and projects registered orders from a read-only DuckDB connection. simulation.py retains one observed frame and produces a separate modeled frame for each intervention. process_comparison.py runs the same milestone, adjacency, distribution and bottleneck calculations on both. It counts variants on the sorted timelines and preserves qualified invoice integrity counts from DuckDB. simulation_reporting.py pairs records by original IDs and publishes timestamp evidence, KPI differences, SVGs and scenario assumptions to a separate reports directory. [Scenario definitions](PHASE5_USAGE.md)
+`compliance_rules.py` validates the TOML rule registry against allowed parameters and fixed evaluator metadata. `compliance_engine.py` evaluates seven order-grain rules over the direct PO projection (joining `Execute Payment` events to direct `payment` links) and evaluates `INVOICE_RELATIONSHIP_COMPLETENESS` separately at the directed `object_edge_status` relationship grain. `compliance_reporting.py` computes coverage denominators, builds the prioritized manual review shortlist, and exports eight local report files. See [Compliance](COMPLIANCE.md) and [Compliance Rules](COMPLIANCE_RULES.md).
+
+## Evidence-Grounded AI Analyst
+
+The `ask` command opens a read-only DuckDB connection, parses one bounded question (`ai_questions.py`), executes allowlisted analytical functions (`ai_tools.py`), packages typed facts with provenance and limitations (`ai_evidence.py`), and renders a deterministic local answer (`ai_analyst.py`). Optional external LLM mode (`ai_provider.py`) asks the OpenAI Responses API to select between two locally authored interpretive sentences without supplying raw IDs, event text, or unrestricted generation. See [AI Analyst](AI_ANALYST.md), [AI Architecture](AI_ARCHITECTURE.md), and [AI Evaluation](AI_EVALUATION.md).
+
+## What-If Scenario Simulation
+
+`simulate` validates `ScenarioConfig` (`scenario_config.py`) and projects registered orders from a read-only DuckDB connection. `simulation.py` preserves the observed projection and produces an independent modeled DataFrame per scenario while enforcing single-timestamp consistency for shared executions. `process_comparison.py` evaluates identical KPI, transition, variant, and invoice-integrity measures on both observed (`Ist`) and simulated (`Soll`) logs, and `simulation_reporting.py` writes paired evidence CSVs, JSON summaries, Markdown overviews, and SVGs. See [Simulation](SIMULATION.md).
+
+## Streamlit Dashboard
+
+`app/streamlit_app.py` launches `procureai.dashboard.ui.main`, exposing six read-only pages over the same projection, compliance, analyst, and simulation modules. `procureai.dashboard.data` caches derived snapshots and scenario evaluations keyed by database and rule-registry content hashes, using short-lived read-only DuckDB connections. See [Dashboard](DASHBOARD.md) and [Dashboard Architecture](DASHBOARD_ARCHITECTURE.md).

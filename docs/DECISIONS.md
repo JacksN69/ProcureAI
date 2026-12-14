@@ -1,52 +1,53 @@
-# Engineering decisions
+# Engineering Decisions
 
-| Decision | Reason |
+## Source Audit and Modeling Foundations
+
+| Decision | Rationale |
 |---|---|
-| Copy the download once into ignored data/raw and audit by read-only URI. | Preserves the source and makes the inspection command reproducible from the project root. |
-| Count distinct objects in the registry. | Counting typed history rows would count a document again when an attribute changes. |
-| Start mining with directly linked PO milestones. | Creation and approval each cover every registered PO exactly once. Invoice activities require their own perspective. |
-| Preserve unresolved links and derive a resolved view. | This retains evidence of coverage loss and avoids guessing which invoice was intended. |
+| Keep the raw SQLite file read-only in ignored `data/raw/` and open it via `mode=ro&immutable=1`. | Preserves the original source byte-for-byte and ensures reproducible audits. |
+| Count distinct objects in the `objects` registry rather than typed detail tables. | Typed object tables store sparse attribute-change history; counting detail rows would double-count documents. |
+| Start process mining with directly linked `purchase_order` milestones. | Every registered PO has exactly one direct creation and approval event; invoice activities require their own object perspective. |
+| Retain unresolved object links alongside a filtered `resolved_object_links` view. | Preserves coverage-loss evidence instead of guessing missing invoice targets. |
 
-## Storage and validation
+## Storage and Validation
 
-- Keep OCEL registries, directed edges, qualifiers and sparse change rows together in DuckDB. Direct events, objects and links have different counting units. Build case traces only after selecting a business object.
-- Use embedded DuckDB for SQL views over the full graph and per-table content reconciliation. No network database or SQLite scanner extension is required.
-- Publish all 20,402 object links and expose a filtered view of 18,374 resolved edges. Missing endpoints are source warnings. An altered row digest or broken event-object link is an error that blocks publication.
-- Compare PM4Py on a disposable copy by record content and multiplicity. The 489 materials absent from its object registry affect 1,617 otherwise resolved links. Keep the SQLite-derived mirror authoritative.
-- Use a project-local Python 3.14 environment and record the exact dependency versions in requirements-windows.lock. A same-directory temporary database permits replacement after successful validation and avoids appending duplicates on reruns.
-## Event projection
+- Store OCEL registries, directed edges, qualifiers, and sparse attribute updates together in embedded DuckDB. No external database server or SQLite scanner extension is required.
+- Publish all `20,402` object links and expose `18,374` resolved links in a separate view. Missing endpoints are recorded as source warnings, while altered row digests or broken event-object links are errors that block publication.
+- Reconcile PM4Py on a disposable SQLite copy using multiset comparisons. Because PM4Py omits `489` indirectly linked material objects and `1,617` resolved edges touching them, the DuckDB mirror remains authoritative.
+- Stage DuckDB builds in a same-directory temporary file and replace the target atomically after validation passes, preventing partial writes or duplicated rows on rebuilds.
 
-- Use the registered purchase_order type and direct qualified links for all PO results. Projecting orders by inferred invoice paths would add unverified associations.
-- Count distinct event IDs for workload, case-event pairs for trace occurrences, and distinct PO IDs for coverage. Reject ambiguity at the case-event grain.
-- Use UTC plus lexical source event ID for deterministic ordering. The single tied pair has a zero elapsed gap.
-- Use the PM4Py frequency DFG over the validated projection and reconcile every edge independently. Display all six transitions in SVG. An observed sequence does not establish an SAP control-flow rule.
-- Default to a configurable 72-hour approval comparison and a strict within-transition P95 tail. These choices support comparison without assuming an SLA or inferring a cause.
-- Keep secondary analysis at the direct-coverage level. Invoice due dates, matching outcomes and verified cross-document allocation are unavailable.
-## Screening and evidence
+## Process Projection and Discovery
 
-- Evaluate deterministic, versionable comparisons before adding AI. Each finding can be reproduced from a source fingerprint, rule configuration and evidence key.
-- Keep the analytical hour threshold, cohort percentile and review severities configurable. The two pre-approval policy screens have hypothetical provenance. A policy owner must supply applicability and exceptions before escalation.
-- Keep observed milestone integrity, statistical/sequence screens, hypothetical controls and source-link completeness distinct. Missing or ambiguous prerequisites yield UNKNOWN when a rule applies. An absent endpoint can still definitively fail the narrow registry lookup.
-- Rank manual review examples by severity, observed magnitude and stable identifiers. Keep the fixed and percentile approval checks visibly correlated. No score estimates guilt, loss or fraud probability.
-- Preserve execution identity across shared orders. Additional receipts and repeated executions can be explained as observations; determining their cause requires human review. Missing invoice targets supply evidence about data quality only.
-- The analyst can explain all eight rules with their units, evidence, definitions and limits. Provide aggregate facts first, retain record-level lookup locally, and distinguish a hypothetical control from an actual company policy.
-## Analyst grounding
+- Project directly from registered `purchase_order` objects and direct qualified event links rather than inferred cross-object paths.
+- Separate counting units explicitly: distinct `event_id` for source-event workload, `(case_id, event_id)` rows for trace occurrences, and distinct `case_id` for order coverage. Reject ambiguity at the `(case_id, event_id)` grain.
+- Order traces by UTC `timestamp` followed by lexical `event_id` for deterministic tie-breaking.
+- Cross-check adjacent pair frequencies against `pm4py.discover_dfg` and render standalone SVGs with zero external layout dependencies.
+- Keep the default 72-hour approval threshold and strict within-transition P95 tail configurable so they act as transparent analytical benchmarks rather than assumed SLAs.
 
-- Use existing structured analytical functions and verify the snapshot on read. The questions target known measures and cases, so a vector index would add another source of truth.
-- Normalize the question locally. Outside the documented grammar, ask the user to rephrase or explain which evidence is missing. Bind case and relationship lookups as data.
-- Render facts from typed evidence and offer the optional provider a choice among approved interpretations. Free-form claims would permit invented numbers or real IDs used in an incorrect context.
-- Make local mode the default. External mode requires explicit selection, a key and a model. Send limited aggregates and a normalized intent. Keep case IDs, payment IDs, timelines and original question text local.
-- Verify the SDK with a mock transport. Treat live access to a provider and model as a separate operational check. Keep observations, intervention assumptions and simulated outputs explicitly labelled.
-## Scenario timing
+## Compliance Screening
 
-- Choose approval and receipt-to-payment timing because both have identifiable source milestones and tested counting units. Define caps in calendar hours so changing a parameter gives a reproducible sensitivity comparison without random draws.
-- Read the validated DuckDB snapshot once per run and evaluate each scenario on its own projection copy. Preserve source IDs, qualifiers and original timestamps in separate observed/simulated evidence columns.
-- Use a goods receipt as the direct PO anchor. Resolve competing receipt deadlines for a shared execution onto one timestamp, bounded by all observed direct predecessors. Report remaining above-target pairs explicitly. Invoice clearance and financial feasibility require additional evidence.
-- Hold other completions fixed. Rebuild the DFG, PO span and variant frequencies from each scenario timeline. An earlier intermediate milestone can lengthen the next measured gap while leaving the last milestone in place.
+- Implement deterministic, versionable rules in a validated TOML registry before introducing any AI layer, ensuring every finding is reproducible from source fingerprint, configuration, and evidence key.
+- Keep observed milestone integrity, analytical/sequence screens, hypothetical policy controls, and data-quality completeness explicitly distinguished by `category` and `provenance`.
+- Use four statuses (`PASS`, `FLAG`, `UNKNOWN`, `NOT_APPLICABLE`) so missing or ambiguous prerequisites are never silently treated as passes.
+- Preserve execution identity across orders sharing a payment event and rank manual review shortlist examples deterministically without claiming fraud probability or financial impact.
 
-## Dashboard and packaging
+## Evidence-Grounded Analyst
 
-- Reuse the same projection, rule evaluators and scenario calculations as the CLI so a finding can be checked outside the browser.
-- Fingerprint both files before reusing a cached result. A replacement snapshot at the same path or a threshold edit can change a KPI. Keep connections short-lived and read-only.
-- Render a source-derived graph when a saved SVG or its metadata disagrees with the current result. Keep personal questions and answers in session state.
-- Bind the demonstration server to loopback. Docker uses a read-only bind mount for the database. CI uses synthetic inputs independently of the published-data tests and resolves dependencies on the runner platform.
+- Route questions to existing validated analytical functions rather than an embeddings/vector store, avoiding a second source of truth.
+- Parse questions through a bounded local grammar (`ai_questions.py`) and bind all SQL identifiers as parameters; reject prompt-override attempts and unsupported queries cleanly.
+- Render all numbers, units, denominators, and IDs locally from typed `Evidence` objects. Restrict optional external LLM usage to choosing between two locally authored interpretive sentences using only allowlisted scalar aggregates (keeping case IDs, timelines, and raw question text local).
+- Default to offline local mode and verify OpenAI SDK compatibility with mocked HTTP transport while clearly documenting that live API calls remain an external operational check.
+
+## Simulation
+
+- Model approval-cap and receipt-to-payment interventions deterministically in calendar hours so sensitivity runs are reproducible without stochastic sampling.
+- Run each scenario on an independent in-memory copy of the validated PO projection while preserving original IDs, qualifiers, and observed timestamps alongside modeled values.
+- Enforce one timestamp per shared payment execution bounded below by all its observed PO predecessors, and report remaining above-target pairs explicitly.
+- Hold unmodeled downstream milestones fixed so users can see clearly when shortening an intermediate step increases a subsequent waiting gap without reducing total order span.
+
+## Dashboard and Packaging
+
+- Reuse the exact CLI projection, compliance, analyst, and simulation modules in Streamlit so browser findings match CLI exports.
+- Key Streamlit caches by database and rule-registry paths plus SHA-256 content hashes, opening short-lived read-only DuckDB connections per cache miss.
+- Verify saved DFG SVGs against the current snapshot metadata and fall back to on-the-fly rendering if missing or stale.
+- Bind local servers to loopback (`127.0.0.1`), run Docker as a non-root user with read-only data mounts, and keep portable synthetic CI tests separate from local real-data checks.

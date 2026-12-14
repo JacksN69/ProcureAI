@@ -1,4 +1,4 @@
-"""Public assumptions for the independent Phase 5 counterfactuals."""
+"""Configuration and assumptions for what-if simulation scenarios."""
 from dataclasses import dataclass
 import math
 

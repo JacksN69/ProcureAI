@@ -1,11 +1,21 @@
-# Dashboard architecture
+# Dashboard Architecture
 
-The entry point app/streamlit_app.py invokes dashboard.ui.main. A sidebar radio selects six views. The selected order and analyst answer belong to Streamlit session state. Drill-downs set a destination and case before the next render.
+`app/streamlit_app.py` invokes `procureai.dashboard.ui.main()`, which renders a sidebar navigation menu across six read-only views. Selected purchase orders and AI analyst responses stay in Streamlit `session_state`; drill-down buttons update session state before the next render.
 
-dashboard.data.source fingerprints the validated database and registry. snapshot opens a short-lived read-only connection, runs project and evaluate against the same snapshot, then closes the connection. measure supplies elapsed times, discover supplies variants and coverage counts the evaluations at their original grain. The presentation code reads these derived tables. Finding details are paginated in groups of 50.
+## Data Loading and Caching
 
-Streamlit caches at most two analytical snapshots and eight scenario results per process. Each key includes both input paths and content hashes. The parameterised scenario uses adjusted_log and measure on derived timelines. No live database connection or personal question is shared through the cache. Hashing the file on a rerun incurs sequential I/O.
+`procureai.dashboard.data.source()` resolves `PROCUREAI_DB` and `PROCUREAI_RULES` and computes SHA-256 content hashes for both files.
 
-The explorer verifies the report's source fingerprint, ingestion timestamp, approval threshold and canonical SVG content before display. Otherwise it renders the DFG from the current projection. Simulation diagrams are generated with the process graph renderer using the displayed scenario values. The analyst calls the same restricted evidence tools as the CLI and stores only its rendered answer in the session.
+- `snapshot(key)` (`@st.cache_resource(max_entries=2)`) opens a short-lived read-only DuckDB connection, executes `project(db)` and `evaluate(db, rules)` against the same snapshot, computes baseline KPIs, variants, coverage counts, and shortlisted findings, and closes the connection immediately.
+- `scenario(key, name, approval, payment)` (`@st.cache_resource(max_entries=8)`) reuses the cached snapshot and evaluates `adjusted_log()` and `measure()` in memory.
+- No live DuckDB connection or user-entered analyst question is stored in shared caches. Content hashing on reruns ensures updated databases or modified rule files invalidate stale cache entries, at the cost of sequential file reads.
 
-Deployment assumes one trusted local dataset shared by users of the process. Before any multi-user release, review access control, retention, resource limits and the scope of any external provider.
+## Graph Verification and Analyst Integration
+
+- **Process explorer**: `process_svg()` checks any pre-generated SVG in `PROCUREAI_REPORTS/process_mining` against `process_kpis.json` (`sha256`, `ingested_utc`, `approval_threshold_hours`) and the expected canonical SVG output. If missing or stale, it displays the freshly rendered SVG from the current snapshot.
+- **Simulation**: Renders Ist and Soll performance DFGs directly with `process_visualization.diagram()` for the active parameters.
+- **AI process analyst**: Calls the same `ai_analyst.ask()` entry point as the CLI and keeps answers scoped to the current session.
+
+## Deployment Scope
+
+The dashboard assumes a single trusted local dataset. Before any multi-user or networked deployment, add authentication, access controls, resource limits, and explicit governance around optional external LLM providers.

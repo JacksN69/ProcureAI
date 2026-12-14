@@ -1,58 +1,62 @@
-# Ist-Prozess | Purchasing in the simulated SAP log
+# Process Findings — Simulated SAP Purchasing Log
 
-Export paths below are relative to the repository root. [Generate the local reports](PHASE2_USAGE.md)
+Export paths below are relative to the repository root. See [Process Analysis](PROCESS_ANALYSIS.md) to regenerate local reports.
 
-**For the purchasing process owner.** Across all 1,598 purchase orders, the median time from creation to approval was 68.02 calendar hours. The longest typical gap in the order trace was between a goods receipt and a subsequent payment execution (median 99.42 hours). Invoice and matching events are visible from other object perspectives and can occur within this interval. The direct order trace cannot assign its elapsed hours to a particular team.
+## Summary
 
-## Observations
+Across all `1,598` directly represented purchase orders, the median interval from creation to approval is `68.02` calendar hours (`P90 = 187.53 h`). The longest typical adjacent transition in the direct PO trace is between goods receipt and payment execution (median `99.42` hours across `1,634` adjacent pairs). Invoice creation and matching occur on other object perspectives and may take place within that interval.
 
-All orders began with creation, followed by approval and a goods receipt. All also had a directly linked payment execution. In 1,398 traces the last event was payment and in 200 it was a goods receipt. The PO view captures neither requisition initiation nor invoice matching. `reports/process_mining/process_discovery.md`
+## Observed Flow and Variants
+
+Every purchase order begins with `Create Purchase Order`, followed by `Approve Purchase Order` and `Create Goods Receipt`, and includes at least one directly linked `Execute Payment`. The last direct PO event is `Execute Payment` in `1,398` orders and `Create Goods Receipt` in `200` orders. Requisition initiation and invoice matching are outside the direct PO projection (`reports/process_mining/process_discovery.md`).
 
 | Common sequence after creation and approval | Orders | Share | Median first-to-last hours | Example order |
 |---|---:|---:|---:|---|
-| Two receipts, payment | 311 | 19.46% | 354.87 | purchase_order:0 |
-| Three receipts, payment | 288 | 18.02% | 351.17 | purchase_order:1004 |
-| One receipt, payment | 277 | 17.33% | 279.28 | purchase_order:1002 |
+| Two receipts, payment | 311 | 19.46% | 354.87 | `purchase_order:0` |
+| Three receipts, payment | 288 | 18.02% | 351.17 | `purchase_order:1004` |
+| One receipt, payment | 277 | 17.33% | 279.28 | `purchase_order:1002` |
 
-These three sequences cover 876 orders (54.82%). The log yielded 40 variants. Repeated goods receipts are common. The 2,208 receipt-to-receipt transitions involve 1,210 orders (75.72%); the median gap is 27.38 hours and P90 is 100.77. Repetition can be consistent with deliveries in parts. Confirming that explanation requires line-level quantities and delivery assignments. `reports/process_mining/process_variants.csv`
+These top three sequences account for `876` orders (`54.82%`) out of `40` distinct variants. Repeated goods receipts are frequent: `2,208` receipt-to-receipt transitions span `1,210` orders (`75.72%`) with a median gap of `27.38` hours (`P90 = 100.77 h`). This pattern is consistent with partial deliveries, though confirmation requires line-level quantities and delivery assignments (`reports/process_mining/process_variants.csv`).
 
-**Approval.** All 1,598 orders had exactly one creation and one approval, in timestamp order. The mean was 87.47 hours, the median 68.02, P90 187.53 and P95 234.74. The range was one minute to 608.25 hours. A configurable 72-hour comparison threshold flags 752 orders (47.06%). No business calendar or approved service target was supplied. `reports/process_mining/purchase_order_cases.csv`
+### Approval elapsed time
 
-### Potential bottlenecks
+All `1,598` orders have exactly one creation and one approval in timestamp order:
 
-Each row below reaches all 1,598 orders. Times are occurrence-weighted. The evidence IDs identify the longest observed pair for that transition.
+- **Mean**: `87.47 h` | **Median**: `68.02 h` | **P90**: `187.53 h` | **P95**: `234.74 h` | **Range**: `1` minute to `608.25 h`
+- **Analytical threshold (`72 h`)**: `752` orders (`47.06%`) exceed `72` calendar hours. No business calendar or contractual SLA is provided in the dataset (`reports/process_mining/purchase_order_cases.csv`).
 
-| Adjacent completions | Occurrences | Median h | P90 h | Middle 50% width (IQR h) | Order and event pair |
+## Potential Bottlenecks
+
+Each transition below occurs in all `1,598` orders. Times are occurrence-weighted calendar hours, and witness IDs show the longest observed pair per transition.
+
+| Adjacent completions | Occurrences | Median h | P90 h | IQR h | Longest observed example |
 |---|---:|---:|---:|---:|---|
-| Goods receipt → payment | 1,634 | 99.42 | 215.60 | 94.46 | purchase_order:1134 · event:20804 → event:21482 |
-| Approval → goods receipt | 1,598 | 72.27 | 199.43 | 97.97 | purchase_order:1039 · event:18980 → event:20038 |
-| Creation → approval | 1,598 | 68.02 | 187.53 | 86.67 | purchase_order:1037 · event:18758 → event:19835 |
+| Goods receipt → payment | 1,634 | 99.42 | 215.60 | 94.46 | `purchase_order:1134` (`event:20804` → `event:21482`) |
+| Approval → goods receipt | 1,598 | 72.27 | 199.43 | 97.97 | `purchase_order:1039` (`event:18980` → `event:20038`) |
+| Creation → approval | 1,598 | 68.02 | 187.53 | 86.67 | `purchase_order:1037` (`event:18758` → `event:19835`) |
 
-The first transition has the highest median and P90. Approval to receipt has the widest middle 50% spread. At the default strict within-transition P95 threshold, 82 receipt-to-payment intervals exceed 254.31 hours. All intervals remain in the distributions. The complete ranking includes frequency, distinct-case coverage, extreme values and evidence IDs. `reports/process_mining/bottlenecks.csv` · `reports/process_mining/long_intervals.csv`
+Goods receipt to payment has the highest median and P90; approval to goods receipt has the widest interquartile range. At the strict within-transition P95 cutoff (`254.31 h`), `82` receipt-to-payment intervals appear in the tail list while all observations remain in the distribution (`reports/process_mining/bottlenecks.csv`, `reports/process_mining/long_intervals.csv`).
 
-### Coverage and limitations
+## Multi-Object Coverage and Boundaries
 
-One payment, event:1002, is linked to purchase_order:34, :35 and :36. Those traces contain three occurrences of a single source event. The PO view contains 8,404 unique events, 9,230 associations and 7,632 adjacent pairs. One pair shares a timestamp; lexical event ID breaks the tie reproducibly.
+Because one execution can link to multiple orders (for example `event:1002` links to `purchase_order:34`, `purchase_order:35`, and `purchase_order:36`), the PO projection contains `8,404` unique source events, `9,230` event-to-order associations, and `7,632` adjacent pairs. One adjacent pair shares a timestamp and is ordered reproducibly by lexical `event_id`.
 
-| Other perspective | Registered / directly linked | Distinct direct events | Appropriate use and boundary |
+| Object perspective | Registered / directly linked | Distinct direct events | Scope and boundary |
 |---|---:|---:|---|
-| Requisition | 927 / 927 | 2,385 | RFQ, creation, approval and delegation coverage. Only 729 have direct creation, so a start-based duration needs a smaller denominator. |
-| Invoice receipt | 927 / 927 | 5,048 | Observe invoice creation, two-way match execution and payment. No match outcome or due date; repeated milestones need explicit pairing. |
-| Payment | 927 / 927 | 1,166 | Count executions per payment. A single activity gives limited process-order information. |
-| Goods receipt | 1,941 / 1,941 | 9,090 | Connect receipt, invoice, match and payment milestones by direct events. Repeated receipts complicate pairing. |
-| Quotation | 927 / 927 | 4,123 | RFQ creation and associated PO creation/approval; multiple orders may share a quotation. |
-| Material | 2,296 / 1,807 | 1,458 | Upstream requisition activity only. Direct traces omit 489 registered materials. |
+| `purchase_requisition` | 927 / 927 | 2,385 | Covers RFQ, creation, approval, and delegation; only `729` have direct creation, requiring a smaller denominator for start-based durations. |
+| `invoice receipt` | 927 / 927 | 5,048 | Covers invoice creation, two-way match execution, and payment; lacks match outcomes and due dates. |
+| `payment` | 927 / 927 | 1,166 | Counts executions per payment object; single activity limits process-order visibility. |
+| `goods receipt` | 1,941 / 1,941 | 9,090 | Connects receipt, invoice, match, and payment directly; repeated receipts require explicit pairing rules. |
+| `quotation` | 927 / 927 | 4,123 | Connects RFQ creation with PO creation/approval; multiple POs can share one quotation. |
+| `material` | 2,296 / 1,807 | 1,458 | Upstream requisition activity only; `489` registered materials lack direct event links. |
 
-The 2,028 unresolved object links point to 1,014 unregistered invoice IDs. The DuckDB raw and resolved views remain available separately. No cross-object paths were used to infer missing cases, and PM4Py received only the verified PO projection. Secondary views above are coverage assessments. `reports/process_mining/perspectives.csv`
+All `2,028` unresolved object links point to `1,014` unregistered invoice IDs and remain preserved in DuckDB. No inferred cross-object paths are used to construct PO traces (`reports/process_mining/perspectives.csv`).
 
-## Questions for operations
+## Operational Follow-Up Questions
 
-Which calendar, approval limits and escalation policy applied during the observation period? Which receipts represent partial shipments? Can invoice-line allocation, posting timestamps, settlement dates and payment-run schedules explain long receipt-to-payment gaps? Are work-start or queue-entry timestamps available to distinguish processing from elapsed time?
+- Which working calendar, approval limits, and escalation rules apply to the observed period?
+- Which repeated goods receipts correspond to planned partial shipments?
+- Do invoice posting dates, payment-run schedules, or payment terms explain long receipt-to-payment gaps?
+- Are queue-entry or work-start timestamps available to separate active processing from waiting time?
 
-## Optimisation hypotheses
-
-An earlier reminder might shorten the approval tail. A different payment-run schedule might change the receipt-to-payment distribution. Both require operational evidence about calendars, routing, payment terms and feasible interventions before estimating an effect.
-
-## Recommendation
-
-Review the three traceable examples above with purchasing and accounts payable. Establish milestone meanings, permitted exceptions and a business-approved threshold before converting the measurements into a compliance rule. The simulation provides no evidence of realised savings.
+Hypothetical timing interventions (approval escalation caps and payment targets) are explored separately in [Simulation](SIMULATION.md) and do not constitute realized savings.
